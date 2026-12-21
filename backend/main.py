@@ -1,7 +1,33 @@
-from fastapi import FastAPI
+import asyncio
+from contextlib import asynccontextmanager
 
-app = FastAPI()
+from fastapi import FastAPI, HTTPException
+
+from simulator import balls, run_simulator
+
+
+@asynccontextmanager
+async def lifespan(app):
+    task = asyncio.create_task(run_simulator())  # server sobat simulator chalu
+    yield
+    task.cancel()
+
+
+app = FastAPI(lifespan=lifespan)
+
 
 @app.get("/api/health")
 def health():
-    return{"status": "ok"}
+    return {"status": "ok"}
+
+
+@app.get("/api/matches")
+def matches():
+    return {"matches": [{"id": "demo", "name": "India vs Australia", "status": "live"}]}
+
+
+@app.get("/api/matches/{match_id}/balls")
+def get_balls(match_id: str, since: int = 0):
+    if match_id != "demo":
+        raise HTTPException(404, "Match not found")
+    return {"balls": [b for b in balls if b["seq"] > since]}
