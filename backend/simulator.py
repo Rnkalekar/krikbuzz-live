@@ -1,5 +1,6 @@
 import asyncio
 import random
+from db import init_db, load_balls, save_ball
 
 balls = []  # sadhya memory madhe, udya database
 
@@ -8,8 +9,10 @@ WEIGHTS = [35, 30, 8, 1, 12, 5, 5, 4]  # konta result kiti vela yeil
 
 
 async def run_simulator():
-    seq = 0
-    match_no = 1
+    await asyncio.to_thread(init_db)
+    balls.extend(await asyncio.to_thread(load_balls))
+    seq = balls[-1]["seq"] if balls else 0
+    match_no = balls[-1]["match_no"] + 1 if balls else 1
     while True:
         target = None
         for innings in (1, 2):
@@ -44,7 +47,9 @@ async def run_simulator():
                     striker, non_striker = non_striker, striker
 
                 score += ball["runs"] + ball["extra"]
+                await asyncio.to_thread(save_ball, ball)
                 balls.append(ball)
+                del balls[:-5000]
                 await asyncio.sleep(2)
 
             target = score + 1
