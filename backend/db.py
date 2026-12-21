@@ -11,7 +11,7 @@ conn = None
 
 def run(sql, params=None):
     global conn
-    for attempt in (1, 2):  # connection tutla tar ekda parat prayatna
+    for attempt in (1, 2):  
         try:
             if conn is None or conn.closed:
                 conn = psycopg.connect(URL, autocommit=True)
