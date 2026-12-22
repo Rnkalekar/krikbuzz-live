@@ -8,11 +8,12 @@ from auth import require_admin
 from simulator import balls, run_simulator
 from auth import router as auth_router
 from scoreboard import scoreboard
-
+from fastapi import WebSocket, WebSocketDisconnect
+import hub
 
 @asynccontextmanager
 async def lifespan(app):
-    task = asyncio.create_task(run_simulator())  # server sobat simulator chalu
+    task = asyncio.create_task(run_simulator())  # start the simulator together with the server
     yield
     task.cancel()
 
@@ -49,3 +50,29 @@ def simulate(match_id: str, count: int = 10, admin=Depends(require_admin)):
         raise HTTPException(404, "Match not found")
     simulator.state["fast"] += min(max(count, 1), 60)
     return {"queued": min(max(count, 1), 60)}
+
+@app.websocket("/ws")
+async def ws_endpoint(websocket: WebSocket, matchId: str = "demo", since: int = 0):
+    if matchId != "demo":
+        await websocket.close(code=1008)
+        return
+    await websocket.accept()
+    q = hub.subscribe()                                  # 1. start listening for live balls first
+    missed = [b for b in balls if b["seq"] > since]      # 2. then collect the balls the client missed
+    try:
+        last = since
+        for b in missed:                                 # 3. send missed balls in order
+            await websocket.send_json(b)
+            last = b["seq"]
+        while True:                                      # 4. then stream live balls
+            b = await q.get()
+            if b is None:
+                break
+            if b["seq"] <= last:                         # skip duplicates
+                continue
+            await websocket.send_json(b)
+            last = b["seq"]
+    except (WebSocketDisconnect, RuntimeError):
+        pass
+    finally:
+        hub.unsubscribe(q)

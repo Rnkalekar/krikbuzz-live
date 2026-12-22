@@ -1,12 +1,13 @@
 import asyncio
 import random
 from db import init_db, load_balls, save_ball
+import hub
 
-balls = []  # sadhya memory madhe, udya database
-state = {"fast": 0}
+balls = []  # in-memory cache of recent balls
+state = {"fast": 0}  # balls the admin asked to generate without delay
 
 OUTCOMES = [0, 1, 2, 3, 4, 6, "W", "WD"]
-WEIGHTS = [35, 30, 8, 1, 12, 5, 5, 4]  # konta result kiti vela yeil
+WEIGHTS = [35, 30, 8, 1, 12, 5, 5, 4]  # relative probability of each outcome
 
 
 async def run_simulator():
@@ -48,9 +49,13 @@ async def run_simulator():
                     striker, non_striker = non_striker, striker
 
                 score += ball["runs"] + ball["extra"]
-                await asyncio.to_thread(save_ball, ball)
                 balls.append(ball)
-                del balls[:-5000]
+                hub.publish(ball)          # push to connected fans first
+                del balls[:-5000]          # keep only the latest 5000 in memory
+                try:
+                    await asyncio.to_thread(save_ball, ball)
+                except Exception as e:     # a DB failure must not stop the simulator
+                    print("save_ball failed:", e)
                 if state["fast"] > 0:
                     state["fast"] -= 1
                 else:
