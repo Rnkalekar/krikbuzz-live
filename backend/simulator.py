@@ -3,6 +3,7 @@ import random
 from db import init_db, load_balls, save_ball
 
 balls = []  # sadhya memory madhe, udya database
+state = {"fast": 0}
 
 OUTCOMES = [0, 1, 2, 3, 4, 6, "W", "WD"]
 WEIGHTS = [35, 30, 8, 1, 12, 5, 5, 4]  # konta result kiti vela yeil
@@ -50,7 +51,10 @@ async def run_simulator():
                 await asyncio.to_thread(save_ball, ball)
                 balls.append(ball)
                 del balls[:-5000]
-                await asyncio.sleep(2)
+                if state["fast"] > 0:
+                    state["fast"] -= 1
+                else:
+                    await asyncio.sleep(2)
 
             target = score + 1
         match_no += 1
