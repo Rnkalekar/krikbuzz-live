@@ -7,6 +7,7 @@ from auth import require_admin
 
 from simulator import balls, run_simulator
 from auth import router as auth_router
+from scoreboard import scoreboard
 
 
 @asynccontextmanager
@@ -35,6 +36,12 @@ def get_balls(match_id: str, since: int = 0):
     if match_id != "demo":
         raise HTTPException(404, "Match not found")
     return {"balls": [b for b in balls if b["seq"] > since]}
+
+@app.get("/api/matches/{match_id}/scoreboard")
+def get_scoreboard(match_id: str):
+    if match_id != "demo":
+        raise HTTPException(404, "Match not found")
+    return scoreboard(balls)
 
 @app.post("/api/matches/{match_id}/simulate")
 def simulate(match_id: str, count: int = 10, admin=Depends(require_admin)):
