@@ -11,6 +11,7 @@ from scoreboard import scoreboard
 from fastapi import WebSocket, WebSocketDisconnect
 import hub
 from fastapi.middleware.cors import CORSMiddleware
+from predictions import router as predictions_router
 
 @asynccontextmanager
 async def lifespan(app):
@@ -21,6 +22,7 @@ async def lifespan(app):
 
 app = FastAPI(lifespan=lifespan)
 app.include_router(auth_router)
+app.include_router(predictions_router)
 app.add_middleware(CORSMiddleware, allow_origins=["*"], allow_methods=["*"], allow_headers=["*"])
 
 

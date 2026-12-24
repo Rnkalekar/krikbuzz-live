@@ -2,6 +2,7 @@ import asyncio
 import random
 from db import init_db, load_balls, save_ball
 import hub
+from predictions import settle
 
 balls = []  # in-memory cache of recent balls
 state = {"fast": 0}  # balls the admin asked to generate without delay
@@ -15,6 +16,9 @@ async def run_simulator():
     balls.extend(await asyncio.to_thread(load_balls))
     seq = balls[-1]["seq"] if balls else 0
     match_no = balls[-1]["match_no"] + 1 if balls else 1
+    last_key = None  # (match, innings, over) of the previous ball
+    if balls:
+        last_key = (balls[-1]["match_no"], balls[-1]["innings"], balls[-1]["over"])
     while True:
         target = None
         for innings in (1, 2):
@@ -56,6 +60,13 @@ async def run_simulator():
                     await asyncio.to_thread(save_ball, ball)
                 except Exception as e:     # a DB failure must not stop the simulator
                     print("save_ball failed:", e)
+                    key = (ball["match_no"], ball["innings"], ball["over"])
+                if last_key is not None and key != last_key:  # a new over has started
+                    try:
+                        await asyncio.to_thread(settle, key, list(balls))
+                    except Exception as e:  # scoring problems must not stop the simulator
+                        print("settle failed:", e)
+                last_key = key
                 if state["fast"] > 0:
                     state["fast"] -= 1
                 else:

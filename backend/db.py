@@ -28,6 +28,13 @@ def init_db():
         id SERIAL PRIMARY KEY, email TEXT UNIQUE NOT NULL, name TEXT NOT NULL,
         password TEXT NOT NULL, role TEXT NOT NULL DEFAULT 'fan')""")
     run("ALTER TABLE users ENABLE ROW LEVEL SECURITY")
+    run("""CREATE TABLE IF NOT EXISTS predictions (
+        id SERIAL PRIMARY KEY,
+        user_id INTEGER NOT NULL REFERENCES users(id),
+        match_no INTEGER NOT NULL, innings INTEGER NOT NULL, over_no INTEGER NOT NULL,
+        bucket TEXT NOT NULL, points INTEGER,
+        UNIQUE (user_id, match_no, innings, over_no))""")  # one prediction per fan per over
+    run("ALTER TABLE predictions ENABLE ROW LEVEL SECURITY")
 
 
 def save_ball(ball):
