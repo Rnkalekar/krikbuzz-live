@@ -33,3 +33,4 @@ chat_hub = Hub()
 subscribe = balls_hub.subscribe
 unsubscribe = balls_hub.unsubscribe
 publish = balls_hub.publish
+commentary_hub = Hub()

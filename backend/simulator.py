@@ -3,6 +3,7 @@ import random
 from db import init_db, load_balls, save_ball
 import hub
 from predictions import settle
+import commentary
 
 balls = []  # in-memory cache of recent balls
 state = {"fast": 0}  # balls the admin asked to generate without delay
@@ -14,6 +15,7 @@ WEIGHTS = [35, 30, 8, 1, 12, 5, 5, 4]  # relative probability of each outcome
 async def run_simulator():
     await asyncio.to_thread(init_db)
     balls.extend(await asyncio.to_thread(load_balls))
+    commentary.backfill(balls)
     seq = balls[-1]["seq"] if balls else 0
     match_no = balls[-1]["match_no"] + 1 if balls else 1
     last_key = None  # (match, innings, over) of the previous ball
@@ -55,6 +57,7 @@ async def run_simulator():
                 score += ball["runs"] + ball["extra"]
                 balls.append(ball)
                 hub.publish(ball)          # push to connected fans first
+                commentary.on_ball(ball)   # instant template line, LLM upgrade in the background
                 del balls[:-5000]          # keep only the latest 5000 in memory
                 try:
                     await asyncio.to_thread(save_ball, ball)

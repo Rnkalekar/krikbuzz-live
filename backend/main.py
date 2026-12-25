@@ -14,16 +14,20 @@ from fastapi.middleware.cors import CORSMiddleware
 from predictions import router as predictions_router
 from chat import router as chat_router
 
+import commentary
+
 @asynccontextmanager
 async def lifespan(app):
-    task = asyncio.create_task(run_simulator())  # start the simulator together with the server
+    tasks = [asyncio.create_task(run_simulator()),
+             asyncio.create_task(commentary.worker())]  # LLM commentary runs in its own task
     yield
-    task.cancel()
-
+    for t in tasks:
+        t.cancel()
 
 app = FastAPI(lifespan=lifespan)
 app.include_router(auth_router)
 app.include_router(chat_router)
+app.include_router(commentary.router)
 app.include_router(predictions_router)
 app.add_middleware(CORSMiddleware, allow_origins=["*"], allow_methods=["*"], allow_headers=["*"])
 
