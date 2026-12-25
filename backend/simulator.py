@@ -1,9 +1,10 @@
 import asyncio
 import random
-from db import init_db, load_balls, save_ball
-import hub
-from predictions import settle
+
 import commentary
+import hub
+from db import init_db, load_balls, save_ball
+from predictions import settle
 
 balls = []  # in-memory cache of recent balls
 state = {"fast": 0}  # balls the admin asked to generate without delay
@@ -14,6 +15,7 @@ WEIGHTS = [35, 30, 8, 1, 12, 5, 5, 4]  # relative probability of each outcome
 
 async def run_simulator():
     await asyncio.to_thread(init_db)
+    balls.clear()  # a restart must not duplicate balls already in memory
     balls.extend(await asyncio.to_thread(load_balls))
     commentary.backfill(balls)
     seq = balls[-1]["seq"] if balls else 0
@@ -21,6 +23,7 @@ async def run_simulator():
     last_key = None  # (match, innings, over) of the previous ball
     if balls:
         last_key = (balls[-1]["match_no"], balls[-1]["innings"], balls[-1]["over"])
+
     while True:
         target = None
         for innings in (1, 2):
@@ -39,7 +42,7 @@ async def run_simulator():
                 }
 
                 if result == "WD":
-                    ball["extra"] = 1
+                    ball["extra"] = 1  # a wide is an extra run, not a legal ball
                 elif result == "W":
                     ball["wicket"] = True
                     wickets += 1
@@ -52,24 +55,36 @@ async def run_simulator():
                         striker, non_striker = non_striker, striker
 
                 if result != "WD" and legal % 6 == 0:
-                    striker, non_striker = non_striker, striker
+                    striker, non_striker = non_striker, striker  # batters swap at the end of an over
 
                 score += ball["runs"] + ball["extra"]
+
+                # 1. Fans get the ball first
                 balls.append(ball)
-                hub.publish(ball)          # push to connected fans first
-                commentary.on_ball(ball)   # instant template line, LLM upgrade in the background
-                del balls[:-5000]          # keep only the latest 5000 in memory
+                hub.publish(ball)
+                del balls[:-5000]  # keep only the latest 5000 in memory
+
+                # 2. Commentary: instant template line, LLM upgrade in the background
+                try:
+                    commentary.on_ball(ball)
+                except Exception as e:  # a commentary bug must never stop the simulator
+                    print("commentary failed:", e)
+
+                # 3. Persist the ball
                 try:
                     await asyncio.to_thread(save_ball, ball)
-                except Exception as e:     # a DB failure must not stop the simulator
+                except Exception as e:  # a DB failure must not stop the simulator
                     print("save_ball failed:", e)
-                    key = (ball["match_no"], ball["innings"], ball["over"])
-                if last_key is not None and key != last_key:  # a new over has started
+
+                # 4. A new over has started: score the predictions of the finished overs
+                key = (ball["match_no"], ball["innings"], ball["over"])
+                if last_key is not None and key != last_key:
                     try:
                         await asyncio.to_thread(settle, key, list(balls))
-                    except Exception as e:  # scoring problems must not stop the simulator
+                    except Exception as e:
                         print("settle failed:", e)
                 last_key = key
+
                 if state["fast"] > 0:
                     state["fast"] -= 1
                 else:

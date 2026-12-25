@@ -15,14 +15,27 @@ from predictions import router as predictions_router
 from chat import router as chat_router
 
 import commentary
+import traceback
 
 @asynccontextmanager
 async def lifespan(app):
-    tasks = [asyncio.create_task(run_simulator()),
-             asyncio.create_task(commentary.worker())]  # LLM commentary runs in its own task
+    tasks = [asyncio.create_task(supervise("simulator", run_simulator)),
+             asyncio.create_task(supervise("commentary worker", commentary.worker))]
     yield
     for t in tasks:
         t.cancel()
+
+async def supervise(name, factory):
+    """Run a background coroutine forever; log the error and restart it if it crashes."""
+    while True:
+        try:
+            await factory()
+        except asyncio.CancelledError:
+            raise
+        except Exception:
+            print(f"{name} crashed:")
+            traceback.print_exc()
+            await asyncio.sleep(2)
 
 app = FastAPI(lifespan=lifespan)
 app.include_router(auth_router)
