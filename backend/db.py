@@ -35,6 +35,11 @@ def init_db():
         bucket TEXT NOT NULL, points INTEGER,
         UNIQUE (user_id, match_no, innings, over_no))""")  # one prediction per fan per over
     run("ALTER TABLE predictions ENABLE ROW LEVEL SECURITY")
+    run("""CREATE TABLE IF NOT EXISTS chat_messages (
+        id SERIAL PRIMARY KEY, match_id TEXT NOT NULL,
+        user_id INTEGER NOT NULL REFERENCES users(id), name TEXT NOT NULL,
+        text TEXT NOT NULL, created_at TIMESTAMPTZ NOT NULL DEFAULT now())""")
+    run("ALTER TABLE chat_messages ENABLE ROW LEVEL SECURITY")
 
 
 def save_ball(ball):
