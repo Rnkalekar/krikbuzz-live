@@ -17,8 +17,17 @@ from chat import router as chat_router
 import commentary
 import traceback
 
+from auth import require_admin, seed_admin, router as auth_router
+from db import init_db
+from ask import router as ask_router
+
 @asynccontextmanager
 async def lifespan(app):
+    try:
+        await asyncio.to_thread(init_db)
+        await asyncio.to_thread(seed_admin)  # make sure the admin account exists
+    except Exception as e:  # the app should still start if the DB is briefly unreachable
+        print("startup DB setup failed:", e)
     tasks = [asyncio.create_task(supervise("simulator", run_simulator)),
              asyncio.create_task(supervise("commentary worker", commentary.worker))]
     yield
@@ -41,6 +50,7 @@ app = FastAPI(lifespan=lifespan)
 app.include_router(auth_router)
 app.include_router(chat_router)
 app.include_router(commentary.router)
+app.include_router(ask_router)
 app.include_router(predictions_router)
 app.add_middleware(CORSMiddleware, allow_origins=["*"], allow_methods=["*"], allow_headers=["*"])
 

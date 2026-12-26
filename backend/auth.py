@@ -81,3 +81,14 @@ def require_admin(user=Depends(current_user)):
 @router.get("/me")
 def me(user=Depends(current_user)):
     return user
+
+def seed_admin():
+    """Create or promote the admin account from ADMIN_EMAIL / ADMIN_PASSWORD (set as environment variables)."""
+    email, password = os.getenv("ADMIN_EMAIL"), os.getenv("ADMIN_PASSWORD")
+    if not email or not password:
+        return
+    salt = secrets.token_hex(16)
+    stored = salt + ":" + hash_password(password, salt)
+    run("INSERT INTO users (email, name, password, role) VALUES (%s, 'Admin', %s, 'admin') "
+        "ON CONFLICT (email) DO UPDATE SET role = 'admin', password = EXCLUDED.password",
+        (email.lower(), stored))
